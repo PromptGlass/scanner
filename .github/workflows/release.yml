@@ -1,0 +1,32 @@
+# Publishes the npm packages for a version tag (v1.2.3). npm trusts this workflow (trusted publishing): there is no npm
+# token anywhere. A person approves it in the environment "npm".
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: go test ./...
+      - run: node npm/build.mjs "${GITHUB_REF_NAME#v}"
+      - run: (cd npm/dist && find . -type f -path '*/bin/*' -exec sha256sum {} +)
+      # The main package last: it names the others by their exact version.
+      - run: for d in npm/dist/scan-* npm/dist/promptglass; do npm publish --access public --provenance "./$d"; done
